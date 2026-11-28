@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The release job runs scripts/release-sha.sh on Ubuntu (mawk), so test it on Ubuntu too.
+      - run: bash scripts/test-release-sha.sh
       - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2
         with:
           command: check advisories bans licenses sources
@@ -67,7 +69,8 @@ jobs:
           Compress-Archive -Path dist\nab.exe -DestinationPath dist\nab.zip -Force
           foreach ($f in 'nab.exe', 'nab.zip') {
             $hash = (Get-FileHash "dist\$f" -Algorithm SHA256).Hash.ToLower()
-            "$hash  $f" | Out-File dist\SHA256SUMS.txt -Encoding ascii -Append
+            # LF line endings, so `sha256sum -c SHA256SUMS.txt` works for users on Linux and Git Bash.
+            [IO.File]::AppendAllText("$PWD\dist\SHA256SUMS.txt", "$hash  $f`n")
           }
           Get-Content dist\SHA256SUMS.txt
       - name: Build the MSIX (unsigned; the Microsoft Store signs it)
