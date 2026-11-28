@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: PuenteDigital.Nab
+PackageVersion: 0.2.1
+PackageLocale: en-US
+Publisher: Puente Digital
+PublisherUrl: https://www.puentedigital.co.uk/
+PublisherSupportUrl: https://github.com/puente-digital-uk/nab/issues
+PrivacyUrl: https://github.com/puente-digital-uk/nab/blob/main/PRIVACY.md
+Author: Pablo Puente
+PackageName: Nab
+PackageUrl: https://github.com/puente-digital-uk/nab
+License: MIT
+LicenseUrl: https://github.com/puente-digital-uk/nab/blob/main/LICENSE
+Copyright: (c) 2026 Pablo Puente / Puente Digital
+ShortDescription: Copy text from anything on your screen. Hold Ctrl+Shift and click on any text, or drag a box.
+Description: |-
+  Nab copies text from anything on your Windows screen: images, videos, scanned PDFs, error dialogs, remote desktops.
+  Hold Ctrl+Shift and click on some text and Nab copies the paragraph, heading, label or table cell under the pointer;
+  hold Ctrl+Shift and drag a box to copy exactly what you choose. Tables dragged from a PDF or screenshot paste into
+  Excel as real rows and columns, and wrapped lines are joined back into paragraphs. Alt+Space opens a keyboard mode.
+  It uses the OCR engine built into Windows 10 and 11, runs offline and makes no network connections. No account,
+  no telemetry. It sits in the system tray.
+Moniker: nab
+Tags:
+- ocr
+- copy-text
+- screenshot-to-text
+- image-to-text
+- text-recognition
+- clipboard
+- tray
+ReleaseNotes: |-
+  Tables: numbers misread at low resolution are repaired using the rest of the column; Excel no longer turns a number
+  such as 19.8 into a date. Releases also publish nab.zip and a build-provenance attestation.
+ReleaseNotesUrl: https://github.com/puente-digital-uk/nab/releases/tag/v0.2.1
+Documentations:
+- DocumentLabel: README
+  DocumentUrl: https://github.com/puente-digital-uk/nab#readme
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0
