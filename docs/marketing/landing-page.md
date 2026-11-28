@@ -40,7 +40,7 @@ Nab uses the OCR engine built into Windows. Nothing is uploaded, and there is no
 1. **Download Nab and run it.** One small file, no installer. It sits in the tray (the N near the clock).
 2. **Hold Ctrl+Shift and click on any text.** It flashes green and is copied. Or hold Ctrl+Shift and drag a box
    around exactly what you want.
-3. **Paste anywhere.** A notification shows what was copied and the time it saved you.
+3. **Paste anywhere.** A notification shows what was copied and an estimate of the time it saved you.
 
 Prefer the keyboard? Press Alt+Space: the screen freezes and each block of text lights up as you hover.
 Both shortcuts can be changed in Nab's window.
@@ -48,7 +48,8 @@ Both shortcuts can be changed in Nab's window.
 ## 4. Privacy line
 
 > Nab doesn't collect, store or send anything about you. The picture of your screen and the text exist only in memory
-> on your PC and are discarded as soon as the copy is done. The free Nab makes no network connections.
+> on your PC and are discarded as soon as the copy is done. Nab never sends your screen or the text it reads anywhere, and the GitHub download
+> has no network code at all.
 > [Privacy policy](https://github.com/puente-digital-uk/nab/blob/main/PRIVACY.md)
 
 ## 5. FAQ (5)

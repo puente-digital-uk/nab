@@ -52,14 +52,13 @@ upvotes", and don't drop a link in communities you've never posted in).
 > If you prefer the keyboard, Alt+Space freezes the screen and you pick a block.
 >
 > It uses the OCR engine that is already in Windows 10 and 11, so nothing leaves your PC.
-> No account, no telemetry, and the free app has no network code at all. The code is on GitHub (MIT).
+> No account, no telemetry, and Nab never sends your screen or the text it reads anywhere. The code is on GitHub (MIT).
 >
 > One honest limit: it is only as good as the pixels.
 > On small or scanned text a comma and a full stop can look the same, so zoom in and check the numbers that matter.
 > Nab repairs the common cases using the rest of the column, but I would rather tell you than have you find out.
 >
-> It is a beta, so I would really value your feedback.
-> What text do you most often need from your screen, and did Nab get it right?
+> It is a beta, so if you try it, please tell me where it got the text wrong.
 >
 > Thanks for trying it, really.
 > Pablo
@@ -98,7 +97,7 @@ What each post includes anyway, because it is honest and most subreddits ask for
 
 > Hello r/excel,
 >
-> Thanks for reading. I built something for a problem I see here often, and I would like your honest feedback.
+> Thanks for reading. I built something for a problem I see here often.
 >
 > The problem: a table you can only see. A scanned PDF, a screenshot from a colleague, a shared screen in a meeting. Retyping it, or screenshot, OCR tool, clean up, paste.
 >
@@ -134,7 +133,7 @@ What each post includes anyway, because it is honest and most subreddits ask for
 > [GIF: copying an error message from a dialog into a ticket]
 >
 > What you probably want to know first:
-> - Uses Windows.Media.Ocr, the OCR engine already in Windows 10 and 11. The free app has no network code: no telemetry, no update check, no account.
+> - Uses Windows.Media.Ocr, the OCR engine already in Windows 10 and 11. The GitHub exe has no network code: no telemetry, no update check, no account.
 > - Single exe, no installer. Settings in HKCU\Software\PuenteDigital\Nab, delete the key and the exe to remove it.
 > - Built by GitHub Actions from the public tag, SHA-256 published, provenance attested (gh attestation verify nab.exe --owner puente-digital-uk). Source is MIT: [GitHub link]
 > - The GitHub exe is not code-signed yet, so SmartScreen and some web filters will object. [The Microsoft Store build is signed by Microsoft: link.] [winget: once merged, `winget install PuenteDigital.Nab`]
@@ -149,7 +148,8 @@ What each post includes anyway, because it is honest and most subreddits ask for
 
 ## 3. LinkedIn
 
-> I must say, the small tools are the ones I use most.
+> Thanks for reading this one.
+> The small tools are the ones I use most.
 >
 > For years I lost minutes on text I could not select.
 > A table in a scanned PDF. An error in a remote session. A number in a screenshot.
@@ -164,8 +164,7 @@ What each post includes anyway, because it is honest and most subreddits ask for
 >
 > One honest limit: it reads pixels, so on small text check the numbers that matter.
 >
-> It is a beta, and I would really value your feedback.
-> If you try it, tell me what it got wrong.
+> It is a beta, so if you try it, tell me what it got wrong.
 >
 > [Download link: Store when live, GitHub until then]
 >

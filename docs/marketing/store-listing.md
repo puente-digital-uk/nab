@@ -46,9 +46,9 @@ Lines that only broke because the text wrapped are joined back into paragraphs, 
 
 Prefer the keyboard? Press Alt+Space: the screen freezes, each block of text lights up as you hover, and you click one or drag a box. Esc cancels. Both shortcuts can be changed.
 
-Nothing is uploaded. Nab uses the OCR already in Windows 10 and 11, in your Windows display languages. It has no account, no analytics and no telemetry, and the free app makes no network connections.
+Nothing is uploaded. Nab uses the OCR already in Windows 10 and 11, in your Windows display languages. It has no account, no analytics and no telemetry, and Nab itself never sends your screen or the text it reads anywhere.
 
-Each copy shows what it saved you compared with the usual route (screenshot, paste into an OCR or AI tool, wait, copy back), and Nab keeps a running total.
+Each copy shows an estimate of the time and steps it saved you compared with the usual route (screenshot, paste into an OCR or AI tool, wait, copy back), and Nab keeps a running total of the estimate.
 
 A tip for numbers: at low resolution a comma and a full stop are a pixel apart. Nab repairs the common cases using the rest of the column, but if the text is small, zoom in first and check the figures that matter.
 
@@ -82,7 +82,7 @@ Take them at 1920 x 1080 (or 1366 x 768 minimum) on a plain desktop, PNG, with n
 | 2 | Ctrl+Shift+drag: a box being dragged over a table in a PDF or screenshot | Drag a box over a table in a PDF, a screenshot or a shared screen. |
 | 3 | Excel with that same table pasted, each value in its own cell, and the "Copied a table · 5 × 3" notification in the corner (use the real dimensions of the table you nab) | Paste into Excel and it arrives as real rows and columns. No retyping. |
 | 4 | An error dialog (or a remote desktop window) with its message highlighted, next to Notepad holding the pasted text | Copy the text from an error dialog, a video, a remote desktop or any app that won't let you select. |
-| 5 | Nab's own window: the two shortcuts, the time-saved counter, Start with Windows | Change the shortcuts, start with Windows, and see the time Nab has saved you. Free, offline, no account. |
+| 5 | Nab's own window: the two shortcuts, the time-saved counter, Start with Windows | Change the shortcuts, start with Windows, and see an estimate of the time Nab has saved you. Free, offline, no account. |
 
 ## What's new in this version
 
