@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+PackageIdentifier: PuenteDigital.Nab
+PackageVersion: 0.2.1
+InstallerType: portable
+Commands:
+- nab
+ReleaseDate: 2026-10-25
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/puente-digital-uk/nab/releases/download/v0.2.1/nab.exe
+  InstallerSha256: 92652DD17ED23B17D57BE1AA0C9A9D320DC307B3A4A1B5245DC67ABA5BFFFA69
+ManifestType: installer
+ManifestVersion: 1.28.0
