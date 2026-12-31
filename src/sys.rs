@@ -35,7 +35,7 @@ pub fn icon(size: i32) -> HICON {
         return h;
     }
     let h = unsafe {
-        LoadImageW(crate::instance(), PCWSTR(1 as _), IMAGE_ICON, size, size, LR_DEFAULTCOLOR)
+        LoadImageW(Some(crate::instance()), PCWSTR(1 as _), IMAGE_ICON, size, size, LR_DEFAULTCOLOR)
             .map(|h| HICON(h.0))
             .or_else(|_| LoadIconW(None, IDI_APPLICATION))
             .unwrap_or_default()
@@ -85,13 +85,13 @@ unsafe fn put(format: u32, bytes: &[u8]) -> Result<(), String> {
     let mem = GlobalAlloc(GMEM_MOVEABLE, bytes.len()).map_err(|e| e.message())?;
     let ptr = GlobalLock(mem) as *mut u8;
     if ptr.is_null() {
-        let _ = GlobalFree(mem);
+        let _ = GlobalFree(Some(mem));
         return Err("Out of memory".into());
     }
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
     let _ = GlobalUnlock(mem);
-    if let Err(e) = SetClipboardData(format, HANDLE(mem.0)) {
-        let _ = GlobalFree(mem); // ownership only passes to Windows on success
+    if let Err(e) = SetClipboardData(format, Some(HANDLE(mem.0))) {
+        let _ = GlobalFree(Some(mem)); // ownership only passes to Windows on success
         return Err(e.message());
     }
     Ok(())
@@ -105,7 +105,7 @@ pub fn set_clipboard(text: &str, html: Option<&str>) -> Result<(), String> {
     unsafe {
         let mut opened = false;
         for _ in 0..20 {
-            if OpenClipboard(crate::host()).is_ok() {
+            if OpenClipboard(Some(crate::host())).is_ok() {
                 opened = true;
                 break;
             }
@@ -202,7 +202,7 @@ pub fn packaged() -> bool {
     static PACKAGED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *PACKAGED.get_or_init(|| unsafe {
         let mut len = 0u32;
-        GetCurrentPackageFullName(&mut len, PWSTR::null()) != APPMODEL_ERROR_NO_PACKAGE
+        GetCurrentPackageFullName(&mut len, Some(PWSTR::null())) != APPMODEL_ERROR_NO_PACKAGE
     })
 }
 
@@ -221,7 +221,7 @@ fn winrt<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> Option<R>
 }
 
 fn startup_task_state() -> Option<StartupTaskState> {
-    winrt(|| StartupTask::GetAsync(&HSTRING::from(STARTUP_TASK)).ok()?.get().ok()?.State().ok()).flatten()
+    winrt(|| StartupTask::GetAsync(&HSTRING::from(STARTUP_TASK)).ok()?.join().ok()?.State().ok()).flatten()
 }
 
 /// Windows launched us because the user starts Nab at sign-in (packaged builds get no `--background`).
@@ -244,9 +244,9 @@ pub fn autostart_locked() -> bool {
 pub fn set_autostart(on: bool) {
     if packaged() {
         winrt(move || {
-            let Ok(task) = StartupTask::GetAsync(&HSTRING::from(STARTUP_TASK)).and_then(|a| a.get()) else { return };
+            let Ok(task) = StartupTask::GetAsync(&HSTRING::from(STARTUP_TASK)).and_then(|a| a.join()) else { return };
             if on {
-                let _ = task.RequestEnableAsync().and_then(|a| a.get());
+                let _ = task.RequestEnableAsync().and_then(|a| a.join());
             } else {
                 let _ = task.Disable();
             }
@@ -308,7 +308,7 @@ mod tests {
         use windows::Win32::UI::WindowsAndMessaging::*;
         // The clipboard needs an owner window (the app uses its hidden host window).
         let owner = unsafe {
-            CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, HWND_MESSAGE, None, None, None).unwrap()
+            CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).unwrap()
         };
         crate::HOST.store(owner.0 as isize, std::sync::atomic::Ordering::SeqCst);
         let text = "Nab ✓ test\nline two";

@@ -177,15 +177,15 @@ pub fn register_hotkey(id: i32, mods: u32, vk: u32) -> bool {
         return false;
     }
     unsafe {
-        let _ = UnregisterHotKey(crate::host(), id); // re-registering the same id is fine
-        RegisterHotKey(crate::host(), id, HOT_KEY_MODIFIERS(mods) | MOD_NOREPEAT, vk).is_ok()
+        let _ = UnregisterHotKey(Some(crate::host()), id); // re-registering the same id is fine
+        RegisterHotKey(Some(crate::host()), id, HOT_KEY_MODIFIERS(mods) | MOD_NOREPEAT, vk).is_ok()
     }
 }
 
 pub fn unregister_hotkey(id: i32) {
     if (HOTKEY_ID_MIN..=HOTKEY_ID_MAX).contains(&id) {
         unsafe {
-            let _ = UnregisterHotKey(crate::host(), id);
+            let _ = UnregisterHotKey(Some(crate::host()), id);
         }
     }
 }

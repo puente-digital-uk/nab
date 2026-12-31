@@ -127,7 +127,7 @@ pub fn language() -> String {
     unsafe {
         let _ = RoInitialize(RO_INIT_MULTITHREADED);
     }
-    let tag = |l: &Language| l.LanguageTag().map(|t| t.to_string()).unwrap_or_default();
+    let tag = |l: &Language| l.LanguageTag().map(|t| t.to_string_lossy()).unwrap_or_default();
     let using = engine().and_then(|e| e.RecognizerLanguage()).map(|l| tag(&l)).unwrap_or_else(|e| e.message());
     let installed: Vec<String> = OcrEngine::AvailableRecognizerLanguages().map(|v| v.into_iter().map(|l| tag(&l)).collect()).unwrap_or_default();
     format!("{using} (installed: {})", installed.join(", "))
@@ -137,7 +137,7 @@ fn run(engine: &OcrEngine, img: &[u8], w: u32, h: u32) -> Result<OcrResult> {
     let writer = DataWriter::new()?;
     writer.WriteBytes(img)?;
     let bmp = SoftwareBitmap::CreateCopyFromBuffer(&writer.DetachBuffer()?, BitmapPixelFormat::Bgra8, w as i32, h as i32)?;
-    engine.RecognizeAsync(&bmp)?.get()
+    engine.RecognizeAsync(&bmp)?.join()
 }
 
 /// Every word in a top-down BGRA image, with its box in the image's pixel coordinates.
@@ -170,7 +170,7 @@ fn words_with(bgra: &[u8], w: u32, h: u32, upscale: fn(u32, u32, u32) -> u32) ->
             out.push(Word {
                 rect: Rect::new(back(r.X), back(r.Y), back(r.X + r.Width), back(r.Y + r.Height)),
                 line: i,
-                text: logic::clean_word(&word.Text()?.to_string()),
+                text: logic::clean_word(&word.Text()?.to_string_lossy()),
             });
         }
     }
@@ -266,13 +266,13 @@ mod tests {
         let (w, h) = (1100i32, font_px + step * lines.len().max(1) as i32);
         unsafe {
             let screen = GetDC(None);
-            let dc = CreateCompatibleDC(screen);
+            let dc = CreateCompatibleDC(Some(screen));
             let bmp = CreateCompatibleBitmap(screen, w, h);
             ReleaseDC(None, screen);
-            SelectObject(dc, bmp);
+            SelectObject(dc, bmp.into());
             let _ = PatBlt(dc, 0, 0, w, h, if dark_mode { BLACKNESS } else { WHITENESS });
-            let font = CreateFontW(size, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET.0 as u32, 0, 0, CLEARTYPE_QUALITY.0 as u32, 0, w!("Segoe UI"));
-            SelectObject(dc, font);
+            let font = CreateFontW(size, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+            SelectObject(dc, font.into());
             SetTextColor(dc, if dark_mode { COLORREF(0xFFFFFF) } else { COLORREF(0) });
             SetBkMode(dc, TRANSPARENT);
             for (i, line) in lines.iter().enumerate() {
@@ -293,8 +293,8 @@ mod tests {
             };
             let mut px = vec![0u8; (w * h * 4) as usize];
             GetDIBits(dc, bmp, 0, h as u32, Some(px.as_mut_ptr() as _), &mut bmi, DIB_RGB_COLORS);
-            let _ = DeleteObject(font);
-            let _ = DeleteObject(bmp);
+            let _ = DeleteObject(font.into());
+            let _ = DeleteObject(bmp.into());
             let _ = DeleteDC(dc);
             (px, w as u32, h as u32)
         }
@@ -342,13 +342,13 @@ mod tests {
         let (w, h) = (1100i32, font_px * 2 * (rows.len() as i32 + 1));
         unsafe {
             let screen = GetDC(None);
-            let dc = CreateCompatibleDC(screen);
+            let dc = CreateCompatibleDC(Some(screen));
             let bmp = CreateCompatibleBitmap(screen, w, h);
             ReleaseDC(None, screen);
-            SelectObject(dc, bmp);
+            SelectObject(dc, bmp.into());
             let _ = PatBlt(dc, 0, 0, w, h, WHITENESS);
-            let font = CreateFontW(font_px, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET.0 as u32, 0, 0, CLEARTYPE_QUALITY.0 as u32, 0, w!("Segoe UI"));
-            SelectObject(dc, font);
+            let font = CreateFontW(font_px, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+            SelectObject(dc, font.into());
             SetBkMode(dc, TRANSPARENT);
             for (r, row) in rows.iter().enumerate() {
                 for (c, cell) in row.iter().enumerate() {
@@ -370,8 +370,8 @@ mod tests {
             };
             let mut px = vec![0u8; (w * h * 4) as usize];
             GetDIBits(dc, bmp, 0, h as u32, Some(px.as_mut_ptr() as _), &mut bmi, DIB_RGB_COLORS);
-            let _ = DeleteObject(font);
-            let _ = DeleteObject(bmp);
+            let _ = DeleteObject(font.into());
+            let _ = DeleteObject(bmp.into());
             let _ = DeleteDC(dc);
             (px, w as u32, h as u32)
         }
@@ -565,7 +565,7 @@ mod tests {
             let mut notes = vec![];
             for ((text, img, w, h), (_, px, dark)) in inputs.iter().zip(samples) {
                 let (out, ow, oh) = f(img, *w, *h);
-                let got = run(&engine, &out, ow, oh).and_then(|r| r.Text()).map(|t| t.to_string()).unwrap_or_else(|e| format!("ERR {}", e.message()));
+                let got = run(&engine, &out, ow, oh).and_then(|r| r.Text()).map(|t| t.to_string_lossy()).unwrap_or_else(|e| format!("ERR {}", e.message()));
                 if norm(&got) == norm(text) {
                     score += 1;
                     notes.push(format!("{px}px{}✓", if *dark { "d" } else { "" }));
