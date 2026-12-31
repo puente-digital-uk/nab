@@ -74,17 +74,17 @@ pub fn init() {
 pub fn shutdown() {
     hook(false);
     unsafe {
-        let _ = UnregisterHotKey(crate::host(), HOTKEY_ID);
+        let _ = UnregisterHotKey(Some(crate::host()), HOTKEY_ID);
     }
 }
 
 /// Register the current keyboard shortcut, ignoring the pause. True if Windows accepted it.
 fn try_register() -> bool {
     unsafe {
-        let _ = UnregisterHotKey(crate::host(), HOTKEY_ID);
+        let _ = UnregisterHotKey(Some(crate::host()), HOTKEY_ID);
         match key() {
             Some(Trigger { mods, input: Input::Key(vk) }) => {
-                RegisterHotKey(crate::host(), HOTKEY_ID, HOT_KEY_MODIFIERS(mods as u32) | MOD_NOREPEAT, vk as u32).is_ok()
+                RegisterHotKey(Some(crate::host()), HOTKEY_ID, HOT_KEY_MODIFIERS(mods as u32) | MOD_NOREPEAT, vk as u32).is_ok()
             }
             _ => false,
         }
@@ -96,7 +96,7 @@ fn refresh_key() {
     KEY_OK.store(try_register(), SeqCst);
     if PAUSED.load(SeqCst) {
         unsafe {
-            let _ = UnregisterHotKey(crate::host(), HOTKEY_ID);
+            let _ = UnregisterHotKey(Some(crate::host()), HOTKEY_ID);
         }
     }
 }
@@ -176,7 +176,7 @@ fn hook(on: bool) {
             let spawned = std::thread::Builder::new().name("nab-mouse-hook".into()).spawn(move || unsafe {
                 let mut msg = MSG::default();
                 let _ = PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_NOREMOVE); // create the queue first
-                let hook = SetWindowsHookExW(WH_MOUSE_LL, Some(hook_proc), crate::instance(), 0);
+                let hook = SetWindowsHookExW(WH_MOUSE_LL, Some(hook_proc), Some(crate::instance()), 0);
                 let _ = tx.send((GetCurrentThreadId(), hook.is_ok()));
                 if let Ok(hook) = hook {
                     while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
@@ -219,7 +219,7 @@ unsafe extern "system" fn hook_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESUL
         if let (Some(Trigger { mods, input: Input::Mouse(want) }), Some((button, down))) = (mouse(), button_event(wp.0 as u32, info.mouseData)) {
             if button == want {
                 let post = |msg| {
-                    let _ = PostMessageW(crate::host(), msg, WPARAM(0), LPARAM(logic::pack_point(info.pt.x, info.pt.y)));
+                    let _ = PostMessageW(Some(crate::host()), msg, WPARAM(0), LPARAM(logic::pack_point(info.pt.x, info.pt.y)));
                 };
                 if down && !PAUSED.load(SeqCst) && held_mods() == mods {
                     ACTIVE.store(true, SeqCst);

@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Condvar, Mutex};
 
-use windows::core::{w, PCWSTR};
+use windows::core::{w, BOOL, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -41,11 +41,11 @@ impl Surface {
         let mut bits = std::ptr::null_mut();
         let bmp = CreateDIBSection(None, &bmi(w, h), DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
         if bits.is_null() {
-            let _ = DeleteObject(bmp);
+            let _ = DeleteObject(bmp.into());
             return None;
         }
         let dc = CreateCompatibleDC(None);
-        SelectObject(dc, bmp);
+        SelectObject(dc, bmp.into());
         Some(Surface { dc, bmp, bits: bits as *mut u8 })
     }
 }
@@ -54,7 +54,7 @@ impl Drop for Surface {
     fn drop(&mut self) {
         unsafe {
             let _ = DeleteDC(self.dc);
-            let _ = DeleteObject(self.bmp);
+            let _ = DeleteObject(self.bmp.into());
         }
     }
 }
@@ -150,7 +150,7 @@ pub fn grab_rect(r: crate::ext::ScreenRect) -> bool {
     unsafe {
         let Some(shot) = Surface::new(w, h) else { return false };
         let screen = GetDC(None);
-        let copied = BitBlt(shot.dc, 0, 0, w, h, screen, r.l, r.t, SRCCOPY | CAPTUREBLT).is_ok();
+        let copied = BitBlt(shot.dc, 0, 0, w, h, Some(screen), r.l, r.t, SRCCOPY | CAPTUREBLT).is_ok();
         ReleaseDC(None, screen);
         let _ = GdiFlush();
         if !copied {
@@ -216,7 +216,7 @@ pub unsafe fn start(close_on_miss: bool) -> bool {
     };
 
     let screen = GetDC(None);
-    let _ = BitBlt(bright.dc, 0, 0, w, h, screen, x, y, SRCCOPY | CAPTUREBLT);
+    let _ = BitBlt(bright.dc, 0, 0, w, h, Some(screen), x, y, SRCCOPY | CAPTUREBLT);
     ReleaseDC(None, screen);
     let _ = GdiFlush();
 
@@ -241,11 +241,11 @@ pub unsafe fn start(close_on_miss: bool) -> bool {
     let monitors_px = rects.iter().enumerate().map(|(i, r)| (i, *r, copy_out(&bright, w, r))).collect();
     submit(Job { gen, monitors: monitors_px });
 
-    let Ok(hwnd) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, CLASS, w!("Nab"), WS_POPUP, x, y, w, h, None, None, crate::instance(), None) else {
+    let Ok(hwnd) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, CLASS, w!("Nab"), WS_POPUP, x, y, w, h, None, None, Some(crate::instance()), None) else {
         GEN.fetch_add(1, Ordering::SeqCst); // the job submitted above is now stale
         return false;
     };
-    let _ = RegisterHotKey(hwnd, ESC_HOTKEY, MOD_NOREPEAT, VK_ESCAPE.0 as u32);
+    let _ = RegisterHotKey(Some(hwnd), ESC_HOTKEY, MOD_NOREPEAT, VK_ESCAPE.0 as u32);
     let monitors = rects.into_iter().map(|rect| Monitor { rect, scanned: false }).collect();
     SNAP.with(|s| {
         *s.borrow_mut() = Some(Snap {
@@ -326,12 +326,12 @@ unsafe fn draw_hint(dc: HDC, px: i32, py: i32, pick: bool) {
 
     let brush = CreateSolidBrush(COLORREF(0x00221A14)); // #141A22
     let pen = CreatePen(PS_SOLID, 1, COLORREF(0x00433A33));
-    let (ob, op) = (SelectObject(dc, brush), SelectObject(dc, pen));
+    let (ob, op) = (SelectObject(dc, brush.into()), SelectObject(dc, pen.into()));
     let _ = RoundRect(dc, r.left, r.top, r.right, r.bottom, sc(18), sc(18));
     SelectObject(dc, ob);
     SelectObject(dc, op);
-    let _ = DeleteObject(brush);
-    let _ = DeleteObject(pen);
+    let _ = DeleteObject(brush.into());
+    let _ = DeleteObject(pen.into());
 
     SetBkMode(dc, TRANSPARENT);
     let line = if pick { "Drag a box around the region to save  ·  Esc to cancel" } else { "Click on text, or drag a box  ·  Esc to cancel" };
@@ -340,13 +340,13 @@ unsafe fn draw_hint(dc: HDC, px: i32, py: i32, pick: bool) {
 }
 
 unsafe fn text(dc: HDC, s: &str, px: i32, weight: i32, color: COLORREF, mut r: RECT) {
-    let font = CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET.0 as u32, 0, 0, CLEARTYPE_QUALITY.0 as u32, 0, w!("Segoe UI"));
-    let old = SelectObject(dc, font);
+    let font = CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+    let old = SelectObject(dc, font.into());
     SetTextColor(dc, color);
     let mut wide: Vec<u16> = s.encode_utf16().collect();
     DrawTextW(dc, &mut wide, &mut r, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
     SelectObject(dc, old);
-    let _ = DeleteObject(font);
+    let _ = DeleteObject(font.into());
 }
 
 fn mouse(lp: LPARAM) -> (i32, i32) {
@@ -359,7 +359,7 @@ fn sel_rect(a: (i32, i32), b: (i32, i32)) -> Rect {
 
 unsafe fn invalidate(hwnd: HWND, r: Option<Rect>) {
     if let Some(r) = r {
-        let _ = InvalidateRect(hwnd, Some(&to_win(&r.inflate(4))), false);
+        let _ = InvalidateRect(Some(hwnd), Some(&to_win(&r.inflate(4))), false);
     }
 }
 
@@ -368,8 +368,8 @@ unsafe fn close() {
     PICK.store(false, Ordering::SeqCst); // Esc, right-click or a lost focus cancels picking a region
     if let Some(s) = SNAP.with(|s| s.borrow_mut().take()) {
         GEN.fetch_add(1, Ordering::SeqCst); // tells its scan thread to stop
-        let _ = UnregisterHotKey(s.hwnd, ESC_HOTKEY);
-        let _ = KillTimer(s.hwnd, TIMER_CLOSE);
+        let _ = UnregisterHotKey(Some(s.hwnd), ESC_HOTKEY);
+        let _ = KillTimer(Some(s.hwnd), TIMER_CLOSE);
         let _ = ReleaseCapture();
         let _ = DestroyWindow(s.hwnd);
         // Surfaces are freed when `s` drops here.
@@ -456,7 +456,7 @@ unsafe fn resolve(s: &mut Snap) -> Then {
         None => s.monitors.iter().all(|m| m.scanned), // in a gap between monitors
     };
     if !ready {
-        SetCursor(LoadCursorW(None, IDC_APPSTARTING).unwrap_or_default());
+        SetCursor(Some(LoadCursorW(None, IDC_APPSTARTING).unwrap_or_default()));
         return Then::Nothing;
     }
     s.pending = None;
@@ -469,7 +469,7 @@ unsafe fn resolve(s: &mut Snap) -> Then {
             s.hover = None;
             s.picked = Some(r);
             invalidate(s.hwnd, Some(r));
-            let _ = SetTimer(s.hwnd, TIMER_CLOSE, 280, None);
+            let _ = SetTimer(Some(s.hwnd), TIMER_CLOSE, 280, None);
             let fallback = Grab { text: s.blocks[i].text.clone(), table: None };
             Then::Read(copy_out(&s.bright, s.w, &r), r.w() as u32, r.h() as u32, Some(fallback))
         }
@@ -570,7 +570,7 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                     Some((_, true)) => IDC_HAND,
                     _ => IDC_CROSS,
                 };
-                SetCursor(LoadCursorW(None, cursor).unwrap_or_default());
+                SetCursor(Some(LoadCursorW(None, cursor).unwrap_or_default()));
                 return LRESULT(1);
             }
             WM_LBUTTONDOWN => {
@@ -606,7 +606,7 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 #[cfg(test)]
                 DEACTIVATED.fetch_add(1, Ordering::SeqCst);
                 // Alt-tab etc.: close, but not from inside the activation change itself.
-                let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+                let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
             }
             WM_CLOSE | WM_DESTROY => close(),
             _ => return DefWindowProcW(hwnd, msg, wp, lp),
@@ -617,18 +617,18 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
 
 /// Show `r` at full brightness with a border of `color`.
 unsafe fn highlight(s: &Snap, r: &Rect, color: COLORREF, width: i32) {
-    let _ = BitBlt(s.back.dc, r.l, r.t, r.w(), r.h(), s.bright.dc, r.l, r.t, SRCCOPY);
+    let _ = BitBlt(s.back.dc, r.l, r.t, r.w(), r.h(), Some(s.bright.dc), r.l, r.t, SRCCOPY);
     let pen = CreatePen(PS_SOLID, width, color);
-    let (op, ob) = (SelectObject(s.back.dc, pen), SelectObject(s.back.dc, GetStockObject(NULL_BRUSH)));
+    let (op, ob) = (SelectObject(s.back.dc, pen.into()), SelectObject(s.back.dc, GetStockObject(NULL_BRUSH)));
     let _ = Rectangle(s.back.dc, r.l - 1, r.t - 1, r.r + 1, r.b + 1);
     SelectObject(s.back.dc, op);
     SelectObject(s.back.dc, ob);
-    let _ = DeleteObject(pen);
+    let _ = DeleteObject(pen.into());
 }
 
 unsafe fn paint(s: &Snap, hdc: HDC, dirty: RECT) {
     let (l, t, w, h) = (dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top);
-    let _ = BitBlt(s.back.dc, l, t, w, h, s.dim.dc, l, t, SRCCOPY);
+    let _ = BitBlt(s.back.dc, l, t, w, h, Some(s.dim.dc), l, t, SRCCOPY);
     if let Some(r) = s.picked {
         highlight(s, &r, PICKED, 3);
     } else if let Some(a) = s.start {
@@ -636,5 +636,5 @@ unsafe fn paint(s: &Snap, hdc: HDC, dirty: RECT) {
     } else if let Some(r) = hover_rect(s) {
         highlight(s, &r, ACCENT, 2);
     }
-    let _ = BitBlt(hdc, l, t, w, h, s.back.dc, l, t, SRCCOPY);
+    let _ = BitBlt(hdc, l, t, w, h, Some(s.back.dc), l, t, SRCCOPY);
 }

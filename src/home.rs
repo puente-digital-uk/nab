@@ -141,7 +141,7 @@ pub fn show() {
         let _ = AdjustWindowRectExForDpi(&mut r, STYLE, false, WINDOW_EX_STYLE(0), dpi as u32);
         let (w, h) = (r.right - r.left, r.bottom - r.top);
         let (x, y) = ((GetSystemMetrics(SM_CXSCREEN) - w) / 2, (GetSystemMetrics(SM_CYSCREEN) - h) / 2);
-        let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), CLASS, w!("Nab"), STYLE, x, y, w, h, None, None, crate::instance(), None) else {
+        let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), CLASS, w!("Nab"), STYLE, x, y, w, h, None, None, Some(crate::instance()), None) else {
             return;
         };
         // The system DPI can be stale (scaling changed without signing out); use the real one.
@@ -185,7 +185,7 @@ fn with<R>(f: impl FnOnce(&mut Home) -> R) -> Option<R> {
 }
 
 unsafe fn redraw(hwnd: HWND) {
-    let _ = InvalidateRect(hwnd, None, false);
+    let _ = InvalidateRect(Some(hwnd), None, false);
 }
 
 /// Start (or stop) choosing a new shortcut. While choosing, both shortcuts are paused,
@@ -240,7 +240,7 @@ fn act(hwnd: HWND, h: Hit) {
         Hit::Grab => unsafe {
             // Hide first so the window isn't in the screenshot, then grab a moment later.
             let _ = ShowWindow(hwnd, SW_HIDE);
-            let _ = SetTimer(crate::host(), crate::TIMER_GRAB, 250, None);
+            let _ = SetTimer(Some(crate::host()), crate::TIMER_GRAB, 250, None);
         },
         Hit::Info => {} // hover does the work
         Hit::Pro => crate::ext::pro().card_action(hwnd),
@@ -301,7 +301,7 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             }
             WM_MOUSELEAVE => set_hover(None),
             WM_SETCURSOR if hover.is_some_and(|h| h != Hit::Info) && (lp.0 & 0xffff) as u32 == HTCLIENT => {
-                SetCursor(LoadCursorW(None, IDC_HAND).unwrap_or_default());
+                SetCursor(Some(LoadCursorW(None, IDC_HAND).unwrap_or_default()));
                 return LRESULT(1);
             }
 
@@ -352,7 +352,7 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
 
             WM_KEYDOWN if wp.0 as u16 == VK_RETURN.0 => act(hwnd, Hit::Grab),
             WM_KEYDOWN if wp.0 as u16 == VK_ESCAPE.0 => {
-                let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+                let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
             }
             WM_DPICHANGED => {
                 // Windows passes a suggested RECT in lParam, but any process can send this message
@@ -391,21 +391,21 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
 unsafe fn fill(dc: HDC, r: RECT, color: COLORREF, radius: i32, border: Option<COLORREF>) {
     let brush = CreateSolidBrush(color);
     let pen = CreatePen(PS_SOLID, 1, border.unwrap_or(color));
-    let (ob, op) = (SelectObject(dc, brush), SelectObject(dc, pen));
+    let (ob, op) = (SelectObject(dc, brush.into()), SelectObject(dc, pen.into()));
     let _ = RoundRect(dc, r.left, r.top, r.right, r.bottom, radius, radius);
     SelectObject(dc, ob);
     SelectObject(dc, op);
-    let _ = DeleteObject(brush);
-    let _ = DeleteObject(pen);
+    let _ = DeleteObject(brush.into());
+    let _ = DeleteObject(pen.into());
 }
 
 /// Run `f` with a Segoe UI font of `px` pixels and `weight` selected into `dc`.
 unsafe fn with_font<R>(dc: HDC, px: i32, weight: i32, f: impl FnOnce() -> R) -> R {
-    let font = CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET.0 as u32, 0, 0, CLEARTYPE_QUALITY.0 as u32, 0, w!("Segoe UI"));
-    let old = SelectObject(dc, font);
+    let font = CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+    let old = SelectObject(dc, font.into());
     let r = f();
     SelectObject(dc, old);
-    let _ = DeleteObject(font);
+    let _ = DeleteObject(font.into());
     r
 }
 
@@ -477,13 +477,13 @@ unsafe fn paint(hwnd: HWND, hdc: HDC, dpi: i32, hover: Option<Hit>, rec: Option<
     let (cw, ch) = (client.right, client.bottom);
 
     // Double-buffer the whole (small) window.
-    let dc = CreateCompatibleDC(hdc);
+    let dc = CreateCompatibleDC(Some(hdc));
     let bmp = CreateCompatibleBitmap(hdc, cw, ch);
-    let old_bmp = SelectObject(dc, bmp);
+    let old_bmp = SelectObject(dc, bmp.into());
     SetBkMode(dc, TRANSPARENT);
     let bg = CreateSolidBrush(BG);
     FillRect(dc, &client, bg);
-    let _ = DeleteObject(bg);
+    let _ = DeleteObject(bg.into());
 
     // Header
     let _ = DrawIconEx(dc, s(32), s(28), sys::icon(s(52)), s(52), s(52), 0, None, DI_NORMAL);
@@ -576,15 +576,15 @@ It's an estimate: nothing is measured, and nothing is sent anywhere.";
 
     // Footer
     FillRect(dc, &r(32, 450 + dy, 408, 451 + dy), sep);
-    let _ = DeleteObject(sep);
+    let _ = DeleteObject(sep.into());
     let site = scaled(dpi, area(Hit::Site));
     let wfree = text(dc, "Free, by ", s(13), 400, MUTED, site, DT_LEFT);
     text(dc, "Puente Digital ↗", s(13), 600, pick(Hit::Site, LINK), RECT { left: site.left + wfree, ..site }, DT_LEFT);
     text(dc, "Open source ↗", s(13), 400, pick(Hit::Source, (MUTED, TEXT)), scaled(dpi, area(Hit::Source)), DT_RIGHT);
 
-    let _ = BitBlt(hdc, 0, 0, cw, ch, dc, 0, 0, SRCCOPY);
+    let _ = BitBlt(hdc, 0, 0, cw, ch, Some(dc), 0, 0, SRCCOPY);
     SelectObject(dc, old_bmp);
-    let _ = DeleteObject(bmp);
+    let _ = DeleteObject(bmp.into());
     let _ = DeleteDC(dc);
 }
 

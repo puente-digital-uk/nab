@@ -101,7 +101,7 @@ pub mod mailbox {
         let ptr = Box::into_raw(Box::new(value));
         let key = (msg, ptr as usize, TypeId::of::<T>());
         live().push(key);
-        if unsafe { PostMessageW(crate::host(), msg, WPARAM(0), LPARAM(ptr as isize)) }.is_err() && claim(key) {
+        if unsafe { PostMessageW(Some(crate::host()), msg, WPARAM(0), LPARAM(ptr as isize)) }.is_err() && claim(key) {
             drop(unsafe { Box::from_raw(ptr) });
         }
     }
@@ -139,7 +139,7 @@ unsafe fn create_host() -> Option<HWND> {
     RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(host_proc), hInstance: inst, lpszClassName: HOST_CLASS, ..Default::default() });
     capture::register(inst);
     home::register(inst);
-    let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), HOST_CLASS, w!("Nab"), WINDOW_STYLE(0), 0, 0, 0, 0, None, None, inst, None).ok()?;
+    let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), HOST_CLASS, w!("Nab"), WINDOW_STYLE(0), 0, 0, 0, 0, None, None, Some(inst), None).ok()?;
     HOST.store(hwnd.0 as isize, Ordering::SeqCst);
     Some(hwnd)
 }
@@ -158,7 +158,7 @@ pub fn run(pro: &'static dyn ext::Pro) {
                 GetWindowThreadProcessId(existing, Some(&mut pid));
                 if is_our_exe(pid) {
                     let _ = AllowSetForegroundWindow(pid); // so it can come to the front
-                    let _ = PostMessageW(existing, WM_SHOW_HOME, WPARAM(0), LPARAM(0));
+                    let _ = PostMessageW(Some(existing), WM_SHOW_HOME, WPARAM(0), LPARAM(0));
                     return;
                 }
             } else {
@@ -213,7 +213,7 @@ extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                 }
             }
             WM_TIMER if wp.0 == TIMER_GRAB => {
-                let _ = KillTimer(hwnd, TIMER_GRAB);
+                let _ = KillTimer(Some(hwnd), TIMER_GRAB);
                 capture::start(false);
             }
             WM_SHOW_HOME => home::show(),
@@ -309,8 +309,8 @@ unsafe fn tray_menu(hwnd: HWND, (x, y): (i32, i32)) {
     let _ = SetMenuDefaultItem(menu, CMD_GRAB as u32, 0);
     let _ = SetForegroundWindow(hwnd); // lets the menu close when you click elsewhere
     // TPM_RETURNCMD: the choice comes back here instead of as a WM_COMMAND, which any process could forge.
-    let chosen = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RETURNCMD, x, y, 0, hwnd, None).0;
-    let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
+    let chosen = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RETURNCMD, x, y, Some(0), hwnd, None).0;
+    let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
     let _ = DestroyMenu(menu);
     if chosen > 0 {
         command(chosen as usize);
@@ -394,10 +394,10 @@ mod smoke {
     /// A topmost white window showing `text` in a big font, at screen (x, y).
     unsafe fn show_text(text: &str, x: i32, y: i32, w: i32, h: i32) -> (HWND, HFONT) {
         let t = sys::wide(text);
-        let hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("STATIC"), PCWSTR(t.as_ptr()), WS_POPUP | WS_VISIBLE, x, y, w, h, None, None, instance(), None).unwrap();
-        let font = CreateFontW(-34, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET.0 as u32, 0, 0, CLEARTYPE_QUALITY.0 as u32, 0, w!("Segoe UI"));
-        SendMessageW(hwnd, WM_SETFONT, WPARAM(font.0 as usize), LPARAM(1));
-        let _ = SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, SWP_SHOWWINDOW);
+        let hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("STATIC"), PCWSTR(t.as_ptr()), WS_POPUP | WS_VISIBLE, x, y, w, h, None, None, Some(instance()), None).unwrap();
+        let font = CreateFontW(-34, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+        SendMessageW(hwnd, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, w, h, SWP_SHOWWINDOW);
         let _ = UpdateWindow(hwnd);
         pump();
         std::thread::sleep(Duration::from_millis(400)); // let the compositor put it on screen
@@ -417,13 +417,13 @@ mod smoke {
                 assert!(capture::is_open());
                 assert!(capture::start(false)); // second press while open is a no-op
                 let ov = FindWindowW(w!("NabOverlay"), None).unwrap();
-                SendMessageW(ov, WM_LBUTTONDOWN, WPARAM(1), at(10, 10));
+                SendMessageW(ov, WM_LBUTTONDOWN, Some(WPARAM(1)), Some(at(10, 10)));
                 for i in 0..20 {
-                    SendMessageW(ov, WM_MOUSEMOVE, WPARAM(1), at(10 + i * 15, 10 + i * 5));
+                    SendMessageW(ov, WM_MOUSEMOVE, Some(WPARAM(1)), Some(at(10 + i * 15, 10 + i * 5)));
                     let _ = UpdateWindow(ov);
                 }
                 let wp = if cancel == WM_KEYDOWN { WPARAM(VK_ESCAPE.0 as usize) } else { WPARAM(0) };
-                SendMessageW(ov, cancel, wp, LPARAM(0));
+                SendMessageW(ov, cancel, Some(wp), Some(LPARAM(0)));
                 pump();
                 assert!(!capture::is_open(), "cancel via {cancel:#x} left the overlay open");
                 assert!(FindWindowW(w!("NabOverlay"), None).is_err());
@@ -432,10 +432,10 @@ mod smoke {
             // Hovering (with and without scan results) and stray button-ups must not crash or close.
             assert!(capture::start(false));
             let ov = FindWindowW(w!("NabOverlay"), None).unwrap();
-            SendMessageW(ov, WM_LBUTTONUP, WPARAM(0), at(50, 50));
+            SendMessageW(ov, WM_LBUTTONUP, Some(WPARAM(0)), Some(at(50, 50)));
             assert!(capture::is_open());
             for i in 0..60 {
-                SendMessageW(ov, WM_MOUSEMOVE, WPARAM(0), at(i * 17, i * 9));
+                SendMessageW(ov, WM_MOUSEMOVE, Some(WPARAM(0)), Some(at(i * 17, i * 9)));
                 let _ = UpdateWindow(ov);
                 pump();
                 std::thread::sleep(Duration::from_millis(15));
@@ -444,9 +444,9 @@ mod smoke {
 
             // A real drag: selection -> OCR thread -> result posted back to the host.
             let before = ocr::REPORTS.load(Ordering::SeqCst);
-            SendMessageW(ov, WM_LBUTTONDOWN, WPARAM(1), at(0, 0));
-            SendMessageW(ov, WM_MOUSEMOVE, WPARAM(1), at(300, 120));
-            SendMessageW(ov, WM_LBUTTONUP, WPARAM(0), at(300, 120));
+            SendMessageW(ov, WM_LBUTTONDOWN, Some(WPARAM(1)), Some(at(0, 0)));
+            SendMessageW(ov, WM_MOUSEMOVE, Some(WPARAM(1)), Some(at(300, 120)));
+            SendMessageW(ov, WM_LBUTTONUP, Some(WPARAM(0)), Some(at(300, 120)));
             assert!(!capture::is_open());
             let got = pump_until(15, || ocr::REPORTS.load(Ordering::SeqCst) != before);
             assert!(got, "OCR result never came back");
@@ -457,10 +457,10 @@ mod smoke {
             let hw = FindWindowW(w!("NabHome"), None).unwrap();
             let _ = UpdateWindow(hw);
             for (x, y) in [(100, 130), (360, 134), (360, 186), (100, 290), (300, 290), (200, 368), (60, 419), (340, 419), (100, 478), (350, 478), (5, 5)] {
-                SendMessageW(hw, WM_MOUSEMOVE, WPARAM(0), at(x, y));
+                SendMessageW(hw, WM_MOUSEMOVE, Some(WPARAM(0)), Some(at(x, y)));
                 let _ = UpdateWindow(hw);
             }
-            SendMessageW(hw, WM_CLOSE, WPARAM(0), LPARAM(0));
+            SendMessageW(hw, WM_CLOSE, Some(WPARAM(0)), Some(LPARAM(0)));
             pump();
             assert!(FindWindowW(w!("NabHome"), None).is_err());
             let _ = DestroyWindow(host);
@@ -507,7 +507,7 @@ mod smoke {
             capture::mouse_down(x + 10, y + 8);
             let ov = FindWindowW(w!("NabOverlay"), None).unwrap();
             for i in 1..10 {
-                SendMessageW(ov, WM_MOUSEMOVE, WPARAM(0), at(x + 10 + i * 100, y + 8 + i * 12));
+                SendMessageW(ov, WM_MOUSEMOVE, Some(WPARAM(0)), Some(at(x + 10 + i * 100, y + 8 + i * 12)));
             }
             capture::mouse_up(x + 1000, y + 140);
             assert!(!capture::is_open(), "a drag closes straight away");
@@ -515,7 +515,7 @@ mod smoke {
             assert!(ok, "clipboard was {:?}; {}", clipboard(), diagnose());
 
             let _ = DestroyWindow(win);
-            let _ = DeleteObject(font);
+            let _ = DeleteObject(font.into());
             let _ = DestroyWindow(host);
         }
     }
@@ -527,8 +527,8 @@ mod smoke {
                 let mut ps = PAINTSTRUCT::default();
                 let dc = BeginPaint(hwnd, &mut ps);
                 let _ = PatBlt(dc, 0, 0, 2000, 2000, WHITENESS);
-                let font = CreateFontW(-26, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET.0 as u32, 0, 0, CLEARTYPE_QUALITY.0 as u32, 0, w!("Segoe UI"));
-                let old = SelectObject(dc, font);
+                let font = CreateFontW(-26, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+                let old = SelectObject(dc, font.into());
                 for (r, row) in TABLE.iter().enumerate() {
                     for (c, cell) in row.iter().enumerate() {
                         let t: Vec<u16> = cell.encode_utf16().collect();
@@ -536,7 +536,7 @@ mod smoke {
                     }
                 }
                 SelectObject(dc, old);
-                let _ = DeleteObject(font);
+                let _ = DeleteObject(font.into());
                 let _ = EndPaint(hwnd, &ps);
                 return LRESULT(0);
             }
@@ -551,7 +551,7 @@ mod smoke {
         unsafe {
             let host = create_host().unwrap();
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(table_proc), hInstance: instance(), lpszClassName: w!("NabTestTable"), ..Default::default() });
-            let win = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("NabTestTable"), w!(""), WS_POPUP | WS_VISIBLE, 100, 100, 860, 240, None, None, instance(), None).unwrap();
+            let win = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("NabTestTable"), w!(""), WS_POPUP | WS_VISIBLE, 100, 100, 860, 240, None, None, Some(instance()), None).unwrap();
             let _ = UpdateWindow(win);
             pump_until(1, || false);
             sys::set_clipboard("sentinel", None).unwrap();
@@ -594,15 +594,15 @@ mod smoke {
             assert!(capture::start(false));
             let ov = FindWindowW(w!("NabOverlay"), None).unwrap();
             let (cx, cy) = (w / 2, h / 2); // overlay client coordinates start at the virtual screen's corner
-            SendMessageW(ov, WM_LBUTTONDOWN, WPARAM(1), at(cx, cy));
-            SendMessageW(ov, WM_LBUTTONUP, WPARAM(0), at(cx, cy));
+            SendMessageW(ov, WM_LBUTTONDOWN, Some(WPARAM(1)), Some(at(cx, cy)));
+            SendMessageW(ov, WM_LBUTTONUP, Some(WPARAM(0)), Some(at(cx, cy)));
             pump_until(15, || false); // let the scan finish
             assert!(capture::is_open(), "keyboard mode keeps the overlay open after a miss; {}", diagnose());
-            SendMessageW(ov, WM_KEYDOWN, WPARAM(VK_ESCAPE.0 as usize), LPARAM(0));
+            SendMessageW(ov, WM_KEYDOWN, Some(WPARAM(VK_ESCAPE.0 as usize)), Some(LPARAM(0)));
             pump();
             assert!(!capture::is_open());
             let _ = DestroyWindow(win);
-            let _ = DeleteObject(font);
+            let _ = DeleteObject(font.into());
             let _ = DestroyWindow(host);
         }
     }
@@ -615,18 +615,18 @@ mod smoke {
             let before = ocr::REPORTS.load(Ordering::SeqCst);
             // Made-up pointers from another process (or a broadcast) must be ignored, not dereferenced.
             for lp in [1isize, 0x1234, -8, isize::MAX] {
-                SendMessageW(host, WM_OCR_DONE, WPARAM(0), LPARAM(lp));
-                SendMessageW(host, WM_SCAN_DONE, WPARAM(0), LPARAM(lp));
+                SendMessageW(host, WM_OCR_DONE, Some(WPARAM(0)), Some(LPARAM(lp)));
+                SendMessageW(host, WM_SCAN_DONE, Some(WPARAM(0)), Some(LPARAM(lp)));
             }
             assert_eq!(ocr::REPORTS.load(Ordering::SeqCst), before);
             // A hotkey message with someone else's id does nothing.
-            SendMessageW(host, WM_HOTKEY, WPARAM(99), LPARAM(0));
+            SendMessageW(host, WM_HOTKEY, Some(WPARAM(99)), Some(LPARAM(0)));
             assert!(!capture::is_open());
 
             // A real result arrives exactly once, and only as the message type it was posted as.
             mailbox::post(WM_APP + 50, 4242u32);
             let mut m = MSG::default();
-            assert!(PeekMessageW(&mut m, host, WM_APP + 50, WM_APP + 50, PM_REMOVE).as_bool());
+            assert!(PeekMessageW(&mut m, Some(host), WM_APP + 50, WM_APP + 50, PM_REMOVE).as_bool());
             assert_eq!(mailbox::take::<u32>(WM_APP + 51, m.lParam), None);
             assert_eq!(mailbox::take::<i32>(WM_APP + 50, m.lParam), None); // wrong type: refused, not reinterpreted
             assert_eq!(mailbox::take::<u32>(WM_APP + 50, m.lParam), Some(4242));
@@ -641,7 +641,7 @@ mod smoke {
         unsafe {
             let host = create_host().unwrap();
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(table_proc), hInstance: instance(), lpszClassName: w!("NabTestTable"), ..Default::default() });
-            let win = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("NabTestTable"), w!(""), WS_POPUP | WS_VISIBLE, 100, 100, 860, 240, None, None, instance(), None).unwrap();
+            let win = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("NabTestTable"), w!(""), WS_POPUP | WS_VISIBLE, 100, 100, 860, 240, None, None, Some(instance()), None).unwrap();
             let _ = UpdateWindow(win);
             pump_until(1, || false);
             sys::set_clipboard("sentinel", None).unwrap();
@@ -667,7 +667,7 @@ mod smoke {
             assert!(capture::start(false));
             assert!(!ext::grab_rect(region), "not while the selection screen is open (it would read the dimmed screen)");
             let ov = FindWindowW(w!("NabOverlay"), None).unwrap();
-            SendMessageW(ov, WM_KEYDOWN, WPARAM(VK_ESCAPE.0 as usize), LPARAM(0));
+            SendMessageW(ov, WM_KEYDOWN, Some(WPARAM(VK_ESCAPE.0 as usize)), Some(LPARAM(0)));
             pump();
             pump_until(1, || false);
             assert_eq!(ocr::REPORTS.load(Ordering::SeqCst), before, "a refused area must not start a read");
@@ -687,16 +687,16 @@ mod smoke {
             assert!(capture::start(false));
             assert!(!ext::pick_region());
             let ov = FindWindowW(w!("NabOverlay"), None).unwrap();
-            SendMessageW(ov, WM_KEYDOWN, WPARAM(VK_ESCAPE.0 as usize), LPARAM(0));
+            SendMessageW(ov, WM_KEYDOWN, Some(WPARAM(VK_ESCAPE.0 as usize)), Some(LPARAM(0)));
             pump();
 
             // A dragged box is handed to the module (here there is none) and nothing is read.
             let before = ocr::REPORTS.load(Ordering::SeqCst);
             assert!(ext::pick_region());
             let ov = FindWindowW(w!("NabOverlay"), None).unwrap();
-            SendMessageW(ov, WM_LBUTTONDOWN, WPARAM(1), at(20, 20));
-            SendMessageW(ov, WM_MOUSEMOVE, WPARAM(1), at(320, 160));
-            SendMessageW(ov, WM_LBUTTONUP, WPARAM(0), at(320, 160));
+            SendMessageW(ov, WM_LBUTTONDOWN, Some(WPARAM(1)), Some(at(20, 20)));
+            SendMessageW(ov, WM_MOUSEMOVE, Some(WPARAM(1)), Some(at(320, 160)));
+            SendMessageW(ov, WM_LBUTTONUP, Some(WPARAM(0)), Some(at(320, 160)));
             assert!(!capture::is_open(), "the box closes the selection screen");
             pump_until(2, || false);
             assert_eq!(ocr::REPORTS.load(Ordering::SeqCst), before, "picking a region must not read the screen");
@@ -704,21 +704,21 @@ mod smoke {
             // A click (not a box) while picking does nothing: still open, still waiting for a box.
             assert!(ext::pick_region());
             let ov = FindWindowW(w!("NabOverlay"), None).unwrap();
-            SendMessageW(ov, WM_LBUTTONDOWN, WPARAM(1), at(50, 50));
-            SendMessageW(ov, WM_LBUTTONUP, WPARAM(0), at(50, 50));
+            SendMessageW(ov, WM_LBUTTONDOWN, Some(WPARAM(1)), Some(at(50, 50)));
+            SendMessageW(ov, WM_LBUTTONUP, Some(WPARAM(0)), Some(at(50, 50)));
             pump_until(2, || false);
             assert!(capture::is_open(), "a click is not a region");
             assert_eq!(ocr::REPORTS.load(Ordering::SeqCst), before);
 
             // Esc cancels picking, and the next ordinary drag is read as usual (the flag is gone).
-            SendMessageW(ov, WM_KEYDOWN, WPARAM(VK_ESCAPE.0 as usize), LPARAM(0));
+            SendMessageW(ov, WM_KEYDOWN, Some(WPARAM(VK_ESCAPE.0 as usize)), Some(LPARAM(0)));
             pump();
             assert!(!capture::is_open());
             assert!(capture::start(false));
             let ov = FindWindowW(w!("NabOverlay"), None).unwrap();
-            SendMessageW(ov, WM_LBUTTONDOWN, WPARAM(1), at(0, 0));
-            SendMessageW(ov, WM_MOUSEMOVE, WPARAM(1), at(300, 120));
-            SendMessageW(ov, WM_LBUTTONUP, WPARAM(0), at(300, 120));
+            SendMessageW(ov, WM_LBUTTONDOWN, Some(WPARAM(1)), Some(at(0, 0)));
+            SendMessageW(ov, WM_MOUSEMOVE, Some(WPARAM(1)), Some(at(300, 120)));
+            SendMessageW(ov, WM_LBUTTONUP, Some(WPARAM(0)), Some(at(300, 120)));
             assert!(pump_until(20, || ocr::REPORTS.load(Ordering::SeqCst) != before), "after Esc, a drag must be read again");
 
             let _ = DestroyWindow(host);
